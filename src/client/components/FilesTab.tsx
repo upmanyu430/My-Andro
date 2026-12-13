@@ -43,6 +43,9 @@ export function FilesTab({ adb }: Props) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [path, setPath] = useState(DOWNLOAD_FOLDER)
+  const [newFolder, setNewFolder] = useState('')
+  const [dataPackage, setDataPackage] = useState('')
+  const backupInputRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const running = jobs.some((job) => job.state === 'push' || job.state === 'install')
@@ -129,6 +132,102 @@ export function FilesTab({ adb }: Props) {
       )
     } finally {
       setBusy('')
+    }
+  }
+
+  async function removeEntry(entry: RemoteEntry) {
+    setBusy(entry.name)
+    setError('')
+    try {
+      const target = joinPath(path, entry.name)
+      await shell(
+        adb,
+        entry.directory ? `rm -rf "${target}"` : `rm -f "${target}"`,
+      )
+      setMessage(`Deleted ${entry.name}.`)
+      await readFolder(path)
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : `${entry.name}: the delete failed.`,
+      )
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function renameEntry(entry: RemoteEntry) {
+    const next = window.prompt('New name', entry.name)
+    if (!next || next.trim() === entry.name) return
+    setBusy(entry.name)
+    setError('')
+    try {
+      const target = joinPath(path, entry.name)
+      const destination = joinPath(path, next.trim())
+      await shell(adb, `mv "${target}" "${destination}"`)
+      setMessage(`Renamed ${entry.name}.`)
+      await readFolder(path)
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : `${entry.name}: the rename failed.`,
+      )
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function backupAppData() {
+    const pkg = dataPackage.trim()
+    if (!pkg) return
+    setError('')
+    setMessage('')
+    const archive = `/sdcard/Download/${pkg}-data.tar.gz`
+    try {
+      try {
+        await shell(adb, `tar -czf "${archive}" -C /sdcard/Android/data "${pkg}"`)
+      } catch {
+        await shell(adb, `tar -czf "${archive}" -C /data/data "${pkg}"`)
+      }
+      const blob = await pullFile(adb, archive)
+      saveBlob(blob, `${pkg}-data.tar.gz`)
+      await shell(adb, `rm -f "${archive}"`).catch(() => '')
+      setMessage(`Backed up data for ${pkg}.`)
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : `${pkg}: the backup failed. The app data may need root.`,
+      )
+    }
+  }
+
+  async function restoreAppData(file: File) {
+    setError('')
+    setMessage('')
+    const archive = `/sdcard/Download/restore-data.tar.gz`
+    try {
+      await pushFile(adb, file, archive, () => {})
+      await shell(adb, `tar -xzf "${archive}" -C /sdcard/Android/data`).catch(() => '')
+      await shell(adb, `tar -xzf "${archive}" -C /data/data`).catch(() => '')
+      await shell(adb, `rm -f "${archive}"`).catch(() => '')
+      setMessage(`Restored data from ${file.name}.`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The restore failed.')
+    }
+  }
+
+  async function createFolder() {
+    const name = newFolder.trim()
+    if (!name) return
+    setError('')
+    try {
+      await shell(adb, `mkdir -p "${joinPath(path, name)}"`)
+      setNewFolder('')
+      setMessage(`Created folder ${name}.`)
+      await readFolder(path)
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : `${name}: the folder was not created.`,
+      )
     }
   }
 
@@ -274,6 +373,23 @@ export function FilesTab({ adb }: Props) {
           </button>
         </div>
 
+        <div className="field-row">
+          <input
+            type="text"
+            value={newFolder}
+            spellCheck={false}
+            onChange={(event) => setNewFolder(event.target.value)}
+            placeholder="New folder name"
+          />
+          <button
+            className="btn btn--sm"
+            disabled={!newFolder.trim()}
+            onClick={() => void createFolder()}
+          >
+            New folder
+          </button>
+        </div>
+
         <div className="list scroll-list">
           {entries.map((entry) => (
             <div className="list-row" key={entry.name}>
@@ -284,24 +400,56 @@ export function FilesTab({ adb }: Props) {
                 </span>
               </div>
               {entry.directory ? (
-                <button
-                  className="btn btn--sm"
-                  onClick={() => {
-                    const next = joinPath(path, entry.name)
-                    setPath(next)
-                    void readFolder(next)
-                  }}
-                >
-                  Open
-                </button>
+                <div className="field-row">
+                  <button
+                    className="btn btn--sm"
+                    onClick={() => {
+                      const next = joinPath(path, entry.name)
+                      setPath(next)
+                      void readFolder(next)
+                    }}
+                  >
+                    Open
+                  </button>
+                  <button
+                    className="btn btn--sm"
+                    disabled={Boolean(busy)}
+                    onClick={() => void renameEntry(entry)}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    className="btn btn--sm btn--danger"
+                    disabled={Boolean(busy)}
+                    onClick={() => void removeEntry(entry)}
+                  >
+                    {busy === entry.name ? 'Deleting…' : 'Delete'}
+                  </button>
+                </div>
               ) : (
-                <button
-                  className="btn btn--sm"
-                  disabled={Boolean(busy)}
-                  onClick={() => void save(entry)}
-                >
-                  {busy === entry.name ? 'Saving…' : 'Save'}
-                </button>
+                <div className="field-row">
+                  <button
+                    className="btn btn--sm"
+                    disabled={Boolean(busy)}
+                    onClick={() => void save(entry)}
+                  >
+                    {busy === entry.name ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    className="btn btn--sm"
+                    disabled={Boolean(busy)}
+                    onClick={() => void renameEntry(entry)}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    className="btn btn--sm btn--danger"
+                    disabled={Boolean(busy)}
+                    onClick={() => void removeEntry(entry)}
+                  >
+                    {busy === entry.name ? 'Deleting…' : 'Delete'}
+                  </button>
+                </div>
               )}
             </div>
           ))}
@@ -310,6 +458,50 @@ export function FilesTab({ adb }: Props) {
               {reading ? 'Reading the folder…' : 'No list yet. Press “Read folder”.'}
             </div>
           )}
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <div className="stack">
+            <h2>App data backup</h2>
+            <p className="card-note">
+              Back up or restore an app's data. This needs the app's data folder to be reachable.
+            </p>
+          </div>
+        </div>
+        <div className="field-row">
+          <input
+            type="text"
+            value={dataPackage}
+            spellCheck={false}
+            onChange={(event) => setDataPackage(event.target.value)}
+            placeholder="Package name, e.g. com.example.app"
+          />
+          <button
+            className="btn btn--sm"
+            disabled={!dataPackage.trim()}
+            onClick={() => void backupAppData()}
+          >
+            Backup data
+          </button>
+          <button
+            className="btn btn--sm"
+            onClick={() => backupInputRef.current?.click()}
+          >
+            Restore data
+          </button>
+          <input
+            ref={backupInputRef}
+            type="file"
+            accept=".tar.gz,.tgz,application/gzip"
+            hidden
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) void restoreAppData(file)
+              event.target.value = ''
+            }}
+          />
         </div>
       </section>
     </div>

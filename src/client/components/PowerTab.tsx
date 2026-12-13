@@ -12,6 +12,7 @@ export function PowerTab({ adb }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [live, setLive] = useState(true)
+  const [history, setHistory] = useState<{ level: number | null; at: string }[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -22,6 +23,9 @@ export function PowerTab({ adb }: Props) {
         if (!cancelled) {
           setData(next)
           setError('')
+          setHistory((previous) =>
+            [...previous, { level: next.battery.level, at: next.checkedAt }].slice(-10),
+          )
         }
       } catch (e) {
         if (!cancelled) {
@@ -241,6 +245,29 @@ export function PowerTab({ adb }: Props) {
           <p className="small muted">Last update: {new Date(data.checkedAt).toLocaleTimeString()}</p>
         )}
         {loading && <p className="small muted">Reading the phone…</p>}
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <div className="stack">
+            <h3>Battery history</h3>
+            <p className="card-note">Last ten readings.</p>
+          </div>
+          <span className="chip">{history.length}</span>
+        </div>
+        <div className="list">
+          {history.map((item, index) => (
+            <div className="list-row" key={`${item.at}-${index}`}>
+              <div className="row-main">
+                <span className="pkg">{item.level === null ? '—' : `${item.level}%`}</span>
+                <span className="pkg-sub">{new Date(item.at).toLocaleTimeString()}</span>
+              </div>
+            </div>
+          ))}
+          {!history.length && (
+            <div className="empty">No readings yet.</div>
+          )}
+        </div>
       </section>
     </div>
   )

@@ -5,6 +5,7 @@ import { ConnectionCheck } from './components/ConnectionCheck'
 import { DebloatTab } from './components/Debloat'
 import { DeviceInfoTab } from './components/DeviceInfo'
 import { FilesTab } from './components/FilesTab'
+import { LogcatTab } from './components/LogcatTab'
 import { DriversTab } from './components/DriversTab'
 import { MirrorTab } from './components/MirrorTab'
 import { PowerTab } from './components/PowerTab'
@@ -16,7 +17,7 @@ import type { AppEntry } from './lib/packages'
 import { listPackages } from './lib/packages'
 import './style.css'
 
-type Tab = 'connect' | 'device' | 'debloat' | 'files' | 'mirror' | 'power' | 'drivers'
+type Tab = 'connect' | 'device' | 'debloat' | 'files' | 'logcat' | 'mirror' | 'power' | 'drivers'
 
 type TabDef = {
   id: Tab
@@ -30,6 +31,7 @@ const tabs: TabDef[] = [
   { id: 'device', label: 'Device info', icon: 'M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm4 14h2', needsDevice: true },
   { id: 'debloat', label: 'Debloat', icon: 'M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12', needsDevice: true },
   { id: 'files', label: 'Files', icon: 'M4 7h6l2 2h8v10H4z', needsDevice: true },
+  { id: 'logcat', label: 'Logcat', icon: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5', needsDevice: true },
   { id: 'mirror', label: 'Mirror', icon: 'M3 5h18v11H3zM9 20h6m-3-4v4', needsDevice: true },
   { id: 'power', label: 'Power', icon: 'M13 2L3 14h9l-1 8 10-12h-9l1-8Z', needsDevice: true },
   { id: 'drivers', label: 'Drivers', icon: 'M12 3v3m0 12v3M3 12h3m12 0h3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z', needsDevice: false },
@@ -40,6 +42,7 @@ const title: Record<Tab, string> = {
   device: 'Device info',
   debloat: 'Debloat',
   files: 'Files',
+  logcat: 'Logcat',
   mirror: 'Mirror',
   power: 'Power toolbox',
   drivers: 'Drivers',
@@ -151,6 +154,9 @@ function ConnectPanel({
             <button className="btn" onClick={() => onGo('mirror')}>
               Start mirror
             </button>
+            <button className="btn" onClick={() => void onConnect()}>
+              Connect another phone
+            </button>
           </div>
         </section>
 
@@ -259,7 +265,9 @@ function ConnectPanel({
 
 function App() {
   const [tab, setTab] = useState<Tab>('connect')
-  const [device, setDevice] = useState<ConnectedDevice | null>(null)
+  const [devices, setDevices] = useState<ConnectedDevice[]>([])
+  const [activeSerial, setActiveSerial] = useState<string | null>(null)
+  const device = devices.find((item) => item.serial === activeSerial) ?? null
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState('')
   const [info, setInfo] = useState<DeviceInfo | null>(null)
@@ -302,14 +310,28 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    if (device) {
+      void loadInfo(device.adb)
+      void loadApps(device.adb)
+    } else {
+      setInfo(null)
+      setApps([])
+    }
+  }, [device?.serial])
+
   async function connect() {
     setConnecting(true)
     setConnectError('')
     try {
       const connected = await connectDevice()
-      setDevice(connected)
+      setDevices((previous) =>
+        previous.some((item) => item.serial === connected.serial)
+          ? previous
+          : [...previous, connected],
+      )
+      setActiveSerial(connected.serial)
       setTab('device')
-      await loadInfo(connected.adb)
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'The connection failed.'
@@ -325,11 +347,17 @@ function App() {
 
   async function disconnect() {
     const current = device
-    setDevice(null)
+    if (!current) return
+    setDevices((previous) => previous.filter((item) => item.serial !== current.serial))
+    setActiveSerial((previous) =>
+      previous === current.serial
+        ? devices.find((item) => item.serial !== current.serial)?.serial ?? null
+        : previous,
+    )
     setInfo(null)
     setApps([])
     setTab('connect')
-    await current?.adb.close().catch(() => undefined)
+    await current.adb.close().catch(() => undefined)
   }
 
   return (
@@ -374,6 +402,19 @@ function App() {
             </div>
             {device ? (
               <>
+                {devices.length > 1 && (
+                  <select
+                    value={activeSerial ?? ''}
+                    onChange={(event) => setActiveSerial(event.target.value)}
+                    style={{ width: '100%' }}
+                  >
+                    {devices.map((item) => (
+                      <option key={item.serial} value={item.serial}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <strong>{device.name}</strong>
                 <span className="serial">{device.serial}</span>
                 <button className="btn btn--ghost btn--sm" onClick={() => void disconnect()}>
@@ -471,6 +512,7 @@ function App() {
             />
           )}
           {tab === 'files' && device && <FilesTab adb={device.adb} />}
+          {tab === 'logcat' && device && <LogcatTab adb={device.adb} />}
           {tab === 'mirror' && device && <MirrorTab adb={device.adb} />}
           {tab === 'power' && device && <PowerTab adb={device.adb} />}
         </div>
