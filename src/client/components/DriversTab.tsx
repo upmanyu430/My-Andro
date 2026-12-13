@@ -4,7 +4,6 @@ import {
   DRIVERS,
   DRIVER_CHECK_SCRIPT,
   RESTORE_COMMAND,
-  RESTORE_SCRIPT,
   checkDriverUpdates,
   usbVendorIds,
 } from '../lib/drivers'
@@ -142,18 +141,6 @@ export function DriversTab({ webUsb, embedded }: Props) {
       return `Package ${formatDate(updates.googleUsb.updated)}`
     }
     return ''
-  }
-
-  function downloadScript() {
-    const blob = new Blob([RESTORE_SCRIPT], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = 'create-restore-point.ps1'
-    document.body.append(link)
-    link.click()
-    link.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   async function copyRestoreCommand() {
@@ -325,10 +312,7 @@ export function DriversTab({ webUsb, embedded }: Props) {
         </ol>
 
         <div className="field-row">
-          <button className="btn btn--primary" onClick={downloadScript}>
-            Download restore script
-          </button>
-          <button className="btn btn--ghost" onClick={() => void copyRestoreCommand()}>
+          <button className="btn btn--primary" onClick={() => void copyRestoreCommand()}>
             {copied === 'restore' ? 'Copied' : 'Copy command'}
           </button>
         </div>
