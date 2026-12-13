@@ -70,6 +70,7 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
       const known = knownApp(app.package)
       return (
         app.package.toLowerCase().includes(needle) ||
+        displayName(app.package).toLowerCase().includes(needle) ||
         (known ? known.name.toLowerCase().includes(needle) : false)
       )
     })
@@ -79,8 +80,17 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
   const batchTargets = visible.filter((app) => app.safety === 'bloat')
   const working = Boolean(batch || busy)
 
+  function humanizePackageName(packageName: string) {
+    const last = packageName.split('.').pop() ?? packageName
+    return last
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/[_-]+/g, ' ')
+      .trim()
+      .replace(/^\w/, (char) => char.toUpperCase())
+  }
+
   function displayName(packageName: string) {
-    return knownApp(packageName)?.name ?? packageName
+    return knownApp(packageName)?.name ?? humanizePackageName(packageName)
   }
 
   function refreshLog() {
@@ -88,7 +98,10 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
   }
 
   /** One change on the phone, with the backup and the undo note. */
-  async function applyOne(app: AppEntry, quiet: boolean): Promise<boolean> {
+  async function applyOne(
+    app: AppEntry,
+    quiet: boolean,
+  ): Promise<'removed' | 'disabled' | false> {
     setBusy(app.package)
     if (!quiet) {
       setError('')
@@ -104,7 +117,7 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
         addRemoval(serial, app.package)
         refreshLog()
         if (!quiet) setMessage(`Turned off ${displayName(app.package)}.`)
-        return true
+        return 'disabled'
       }
 
       if (backup) {
@@ -116,14 +129,46 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
 
       const output = await removePackage(adb, app.package)
       if (!/Success/i.test(output)) {
+        // Some system apps cannot be removed. Fall back to disabling them,
+        // so the app stops running for the user.
+        try {
+          const disableOutput = await disablePackage(adb, app.package)
+          if (/disabled/i.test(disableOutput)) {
+            addRemoval(serial, app.package)
+            refreshLog()
+            if (!quiet)
+              setMessage(
+                `Could not remove ${displayName(app.package)}; turned it off instead.`,
+              )
+            return 'disabled'
+          }
+        } catch {
+          // Fall through to the error below.
+        }
         setError(`${app.package}: ${output.trim() || 'the phone refused.'}`)
         return false
       }
       addRemoval(serial, app.package)
       refreshLog()
       if (!quiet) setMessage(`Removed ${displayName(app.package)}.`)
-      return true
+      return 'removed'
     } catch (e) {
+      if (mode === 'uninstall') {
+        try {
+          const disableOutput = await disablePackage(adb, app.package)
+          if (/disabled/i.test(disableOutput)) {
+            addRemoval(serial, app.package)
+            refreshLog()
+            if (!quiet)
+              setMessage(
+                `Could not remove ${displayName(app.package)}; turned it off instead.`,
+              )
+            return 'disabled'
+          }
+        } catch {
+          // Fall through to the error below.
+        }
+      }
       setError(
         e instanceof Error
           ? `${app.package}: ${e.message}`
@@ -145,14 +190,14 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
       `${action} ${displayName(app.package)} (${app.package}) for the current user?\n\n${note}`,
     )
     if (!sure) return
-    const ok = await applyOne(app, false)
-    if (ok) {
+    const result = await applyOne(app, false)
+    if (result === 'removed') {
+      onApps(apps.filter((item) => item.package !== app.package))
+    } else if (result === 'disabled') {
       onApps(
-        mode === 'disable'
-          ? apps.map((item) =>
-              item.package === app.package ? { ...item, disabled: true } : item,
-            )
-          : apps.filter((item) => item.package !== app.package),
+        apps.map((item) =>
+          item.package === app.package ? { ...item, disabled: true } : item,
+        ),
       )
     }
   }
@@ -174,8 +219,8 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
         total: batchTargets.length,
         label: displayName(app.package),
       })
-      const ok = await applyOne(app, true)
-      if (!ok) failed += 1
+      const result = await applyOne(app, true)
+      if (!result) failed += 1
     }
     setBatch(null)
     setMessage(
@@ -387,8 +432,8 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
             return (
               <div className="list-row" key={app.package}>
                 <div className="row-main">
-                  <span className="pkg">{known ? known.name : app.package}</span>
-                  <span className="pkg-sub">{known ? app.package : app.apkPath}</span>
+                  <span className="pkg">{displayName(app.package)}</span>
+                  <span className="pkg-sub">{app.package}</span>
                   {known?.note && <span className="pkg-sub">{known.note}</span>}
                   <div className="tags">
                     <span className={safetyChip[app.safety]}>
