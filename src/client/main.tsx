@@ -8,6 +8,7 @@ import { DeviceInfoTab } from './components/DeviceInfo'
 import { FilesTab } from './components/FilesTab'
 import { DriversTab } from './components/DriversTab'
 import { MirrorTab } from './components/MirrorTab'
+import { PowerTab } from './components/PowerTab'
 import type { ConnectedDevice } from './lib/adb'
 import { connectDevice, webUsbAvailable } from './lib/adb'
 import type { DeviceInfo } from './lib/device'
@@ -16,7 +17,7 @@ import type { AppEntry } from './lib/packages'
 import { listPackages } from './lib/packages'
 import './style.css'
 
-type Tab = 'connect' | 'device' | 'debloat' | 'apk' | 'files' | 'mirror' | 'drivers'
+type Tab = 'connect' | 'device' | 'debloat' | 'apk' | 'files' | 'mirror' | 'power' | 'drivers'
 
 type TabDef = {
   id: Tab
@@ -32,6 +33,7 @@ const tabs: TabDef[] = [
   { id: 'apk', label: 'APK install', icon: 'M12 4v11m0 0 4-4m-4 4-4-4M4 19h16', needsDevice: true },
   { id: 'files', label: 'Files', icon: 'M4 7h6l2 2h8v10H4z', needsDevice: true },
   { id: 'mirror', label: 'Mirror', icon: 'M3 5h18v11H3zM9 20h6m-3-4v4', needsDevice: true },
+  { id: 'power', label: 'Power', icon: 'M13 2L3 14h9l-1 8 10-12h-9l1-8Z', needsDevice: true },
   { id: 'drivers', label: 'Drivers', icon: 'M12 3v3m0 12v3M3 12h3m12 0h3M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z', needsDevice: false },
 ]
 
@@ -42,6 +44,7 @@ const title: Record<Tab, string> = {
   apk: 'APK install',
   files: 'Files',
   mirror: 'Mirror',
+  power: 'Power toolbox',
   drivers: 'Drivers',
 }
 
@@ -473,6 +476,7 @@ function App() {
           {tab === 'apk' && device && <ApkTab adb={device.adb} />}
           {tab === 'files' && device && <FilesTab adb={device.adb} />}
           {tab === 'mirror' && device && <MirrorTab adb={device.adb} />}
+          {tab === 'power' && device && <PowerTab adb={device.adb} />}
         </div>
       </div>
     </div>
