@@ -101,9 +101,11 @@ function parsePaths(text: string): { package: string; apkPath: string }[] {
     const trimmed = line.trim()
     if (!trimmed.startsWith('package:')) continue
     const body = trimmed.slice('package:'.length)
-    const split = body.indexOf('=')
-    const apkPath = split >= 0 ? body.slice(0, split) : ''
-    const packageName = split >= 0 ? body.slice(split + 1) : body
+    // APK paths can contain '=' (for example in install directory names),
+    // so the package name is the part after the last '='.
+    const parts = body.split('=')
+    const packageName = parts.pop()?.trim() ?? ''
+    const apkPath = parts.join('=').trim()
     if (packageName) entries.push({ package: packageName, apkPath })
   }
   return entries

@@ -120,60 +120,46 @@ export function DebloatTab({ adb, serial, apps, onApps, onLoad, loading }: Props
         return 'disabled'
       }
 
-      if (backup) {
-        if (!quiet) setMessage(`Saving ${app.package}.apk…`)
-        const blob = await pullFile(adb, app.apkPath)
-        if (!blob.size) throw new Error('The phone returned an empty app file.')
-        saveBlob(blob, `${app.package}.apk`)
+      let failure = ''
+      try {
+        if (backup) {
+          if (!quiet) setMessage(`Saving ${app.package}.apk…`)
+          const blob = await pullFile(adb, app.apkPath)
+          if (!blob.size) throw new Error('The phone returned an empty app file.')
+          saveBlob(blob, `${app.package}.apk`)
+        }
+        const output = await removePackage(adb, app.package)
+        if (/Success/i.test(output)) {
+          addRemoval(serial, app.package)
+          refreshLog()
+          if (!quiet) setMessage(`Removed ${displayName(app.package)}.`)
+          return 'removed'
+        }
+        failure = `${app.package}: ${output.trim() || 'the phone refused.'}`
+      } catch (e) {
+        failure =
+          e instanceof Error
+            ? `${app.package}: ${e.message}`
+            : `${app.package}: the change failed.`
       }
 
-      const output = await removePackage(adb, app.package)
-      if (!/Success/i.test(output)) {
-        // Some system apps cannot be removed. Fall back to disabling them,
-        // so the app stops running for the user.
-        try {
-          const disableOutput = await disablePackage(adb, app.package)
-          if (/disabled/i.test(disableOutput)) {
-            addRemoval(serial, app.package)
-            refreshLog()
-            if (!quiet)
-              setMessage(
-                `Could not remove ${displayName(app.package)}; turned it off instead.`,
-              )
-            return 'disabled'
-          }
-        } catch {
-          // Fall through to the error below.
+      // Some apps cannot be removed. Turn them off instead.
+      try {
+        const disableOutput = await disablePackage(adb, app.package)
+        if (/disabled/i.test(disableOutput)) {
+          addRemoval(serial, app.package)
+          refreshLog()
+          if (!quiet)
+            setMessage(
+              `Could not remove ${displayName(app.package)}; turned it off instead.`,
+            )
+          return 'disabled'
         }
-        setError(`${app.package}: ${output.trim() || 'the phone refused.'}`)
-        return false
+      } catch {
+        // Keep the removal error.
       }
-      addRemoval(serial, app.package)
-      refreshLog()
-      if (!quiet) setMessage(`Removed ${displayName(app.package)}.`)
-      return 'removed'
-    } catch (e) {
-      if (mode === 'uninstall') {
-        try {
-          const disableOutput = await disablePackage(adb, app.package)
-          if (/disabled/i.test(disableOutput)) {
-            addRemoval(serial, app.package)
-            refreshLog()
-            if (!quiet)
-              setMessage(
-                `Could not remove ${displayName(app.package)}; turned it off instead.`,
-              )
-            return 'disabled'
-          }
-        } catch {
-          // Fall through to the error below.
-        }
-      }
-      setError(
-        e instanceof Error
-          ? `${app.package}: ${e.message}`
-          : `${app.package}: the change failed.`,
-      )
+
+      setError(failure || `${app.package}: the phone refused.`)
       return false
     } finally {
       setBusy('')

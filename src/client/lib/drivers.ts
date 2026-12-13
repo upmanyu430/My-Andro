@@ -222,26 +222,5 @@ export async function checkDriverUpdates(): Promise<UpdateCheck> {
   return (await response.json()) as UpdateCheck
 }
 
-/** A small script the user runs as administrator. A web page cannot do this. */
-export const RESTORE_SCRIPT = `# My Andro — create a Windows restore point
-# Right-click this file, then choose "Run with PowerShell".
-# Windows asks for administrator rights. Say yes.
-
-$ErrorActionPreference = "Stop"
-$name = "My Andro driver setup"
-
-try {
-    Enable-ComputerRestore -Drive "$env:SystemDrive\\"
-} catch {
-    Write-Host "System Restore is off. Turn it on in the window that opens."
-}
-
-Checkpoint-Computer -Description $name -RestorePointType MODIFY_SETTINGS
-Write-Host ""
-Write-Host "Restore point created: $name"
-Write-Host "Windows keeps at most one restore point per 24 hours."
-Start-Process SystemPropertiesProtection.exe
-`
-
 export const RESTORE_COMMAND =
   'powershell -NoProfile -Command "Checkpoint-Computer -Description \'My Andro driver setup\' -RestorePointType MODIFY_SETTINGS"'
