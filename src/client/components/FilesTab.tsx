@@ -21,22 +21,15 @@ type Job = {
   name: string
   size: number
   ratio: number
-  state: 'wait' | 'push' | 'install' | 'done' | 'fail'
+  state: 'push' | 'install' | 'done' | 'fail'
   output: string
 }
 
 const stateLabel: Record<Job['state'], string> = {
-  wait: 'Waiting',
   push: 'Sending',
   install: 'Installing',
   done: 'Done',
   fail: 'Failed',
-}
-
-function formatSize(bytes: number) {
-  if (!bytes) return ''
-  const mb = bytes / (1024 * 1024)
-  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`
 }
 
 const DOWNLOAD_FOLDER = '/sdcard/Download'
@@ -221,7 +214,7 @@ export function FilesTab({ adb }: Props) {
                 <div className="row-main">
                   <span className="pkg">{job.name}</span>
                   <span className="pkg-sub">
-                    {formatSize(job.size)}
+                    {formatBytes(job.size)}
                     {job.size ? ' · ' : ''}
                     {job.state === 'push'
                       ? `${Math.round(job.ratio * 100)}% sent`
