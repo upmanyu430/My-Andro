@@ -207,12 +207,6 @@ export function DriversTab({ webUsb, embedded }: Props) {
           >
             {checking ? 'Checking…' : 'Check for driver updates'}
           </button>
-          <a
-            className="btn btn--ghost"
-            href="ms-settings:windowsupdate-optionalupdates"
-          >
-            Windows Update
-          </a>
         </div>
 
         {!webUsb && (
