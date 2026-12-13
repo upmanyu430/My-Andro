@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f2ecdd" />
+    <meta
+      name="description"
+      content="Read Android specifications, list and remove bloatware, install APKs and mirror the screen over USB. No driver and no local program."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;500;600;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <title>My Andro — Android control deck</title>
+    <script>
+      // Pick the theme before the first paint, so the page does not flash.
+      try {
+        var saved = localStorage.getItem('my-andro.theme')
+        if (saved !== 'light' && saved !== 'dark') {
+          saved = matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+        }
+        document.documentElement.dataset.theme = saved
+        document
+          .querySelector('meta[name="theme-color"]')
+          .setAttribute('content', saved === 'dark' ? '#131218' : '#f2ecdd')
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light'
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/client/main.tsx"></script>
+  </body>
+</html>
