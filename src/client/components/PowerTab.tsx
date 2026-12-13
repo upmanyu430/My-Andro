@@ -15,6 +15,13 @@ export function PowerTab({ adb }: Props) {
   const [history, setHistory] = useState<{ level: number | null; at: string }[]>([])
 
   useEffect(() => {
+    setData(null)
+    setHistory([])
+    setLoading(true)
+    setError('')
+  }, [adb])
+
+  useEffect(() => {
     let cancelled = false
 
     async function read() {

@@ -13,6 +13,11 @@ export function LogcatTab({ adb }: Props) {
   const [filter, setFilter] = useState('')
   const [live, setLive] = useState(false)
 
+  useEffect(() => {
+    setLines('')
+    setError('')
+  }, [adb])
+
   async function read() {
     setLoading(true)
     setError('')

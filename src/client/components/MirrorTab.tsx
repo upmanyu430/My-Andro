@@ -77,6 +77,15 @@ export function MirrorTab({ adb }: Props) {
     }
   }, [])
 
+  useEffect(() => {
+    return () => {
+      void sessionRef.current?.stop()
+      sessionRef.current = null
+      setRunning(false)
+      if (canvasRef.current) delete canvasRef.current.dataset.live
+    }
+  }, [adb])
+
   function sendText() {
     const value = text.trim()
     if (!value) return

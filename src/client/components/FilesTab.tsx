@@ -1,5 +1,5 @@
 import type { Adb } from '@yume-chan/adb'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { installApk, type InstallResult } from '../lib/apk'
 import { saveBlob } from '../lib/download'
 import type { RemoteEntry } from '../lib/files'
@@ -11,7 +11,7 @@ import {
   pushFile,
   remotePathFor,
 } from '../lib/files'
-import { shell } from '../lib/adb'
+import { assertPackageName, shell } from '../lib/adb'
 
 type Props = {
   adb: Adb
@@ -50,6 +50,16 @@ export function FilesTab({ adb }: Props) {
 
   const running = jobs.some((job) => job.state === 'push' || job.state === 'install')
   const done = jobs.filter((job) => job.state === 'done').length
+
+  useEffect(() => {
+    setEntries([])
+    setPath(DOWNLOAD_FOLDER)
+    setJobs([])
+    setError('')
+    setMessage('')
+    setNewFolder('')
+    setDataPackage('')
+  }, [adb])
 
   function update(name: string, patch: Partial<Job>) {
     setJobs((previous) =>
@@ -178,6 +188,12 @@ export function FilesTab({ adb }: Props) {
   async function backupAppData() {
     const pkg = dataPackage.trim()
     if (!pkg) return
+    try {
+      assertPackageName(pkg)
+    } catch {
+      setError('That is not a valid package name.')
+      return
+    }
     setError('')
     setMessage('')
     const archive = `/sdcard/Download/${pkg}-data.tar.gz`
