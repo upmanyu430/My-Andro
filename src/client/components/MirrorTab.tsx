@@ -2,6 +2,7 @@ import type { Adb } from '@yume-chan/adb'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import { shell } from '../lib/adb'
+import { installApk } from '../lib/apk'
 import type { ScreenSize } from '../lib/controls'
 import {
   KEYS,
@@ -17,7 +18,7 @@ import {
   typeText,
 } from '../lib/controls'
 import { saveBlob } from '../lib/download'
-import { pullFile } from '../lib/files'
+import { pullFile, pushFile, remotePathFor } from '../lib/files'
 import type { MirrorSession, MirrorStats } from '../lib/mirror'
 import { startMirror } from '../lib/mirror'
 
@@ -61,6 +62,10 @@ export function MirrorTab({ adb }: Props) {
   const [maxFps, setMaxFps] = useState(90)
   const [maxSize, setMaxSize] = useState(0)
   const [bitRate, setBitRate] = useState(8_000_000)
+  const [dropOver, setDropOver] = useState(false)
+  const [dropBusy, setDropBusy] = useState(false)
+  const [dropMessage, setDropMessage] = useState('')
+  const [dropError, setDropError] = useState('')
 
   useEffect(() => {
     return () => {
@@ -323,6 +328,46 @@ export function MirrorTab({ adb }: Props) {
     await session?.stop()
   }
 
+  async function handleDrop(files: File[]) {
+    if (!files.length) return
+    setDropBusy(true)
+    setDropError('')
+    setDropMessage('')
+    const installed: string[] = []
+    const pushed: string[] = []
+    for (const file of files) {
+      try {
+        if (file.name.toLowerCase().endsWith('.apk')) {
+          setDropMessage(`Installing ${file.name}…`)
+          const result = await installApk(adb, file, () => {})
+          if (!result.ok) throw new Error(result.output)
+          installed.push(file.name)
+        } else {
+          setDropMessage(`Sending ${file.name}…`)
+          const remote = remotePathFor('/sdcard/Download', file.name)
+          await pushFile(adb, file, remote, () => {})
+          await shell(
+            adb,
+            `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://${remote}`,
+          ).catch(() => '')
+          pushed.push(file.name)
+        }
+      } catch (e) {
+        setDropError(
+          e instanceof Error ? `${file.name}: ${e.message}` : `${file.name}: failed.`,
+        )
+      }
+    }
+    const parts: string[] = []
+    if (installed.length) parts.push(`Installed ${installed.length} APK.`)
+    if (pushed.length)
+      parts.push(
+        `Sent ${pushed.length} file${pushed.length === 1 ? '' : 's'} to Download.`,
+      )
+    if (parts.length) setDropMessage(parts.join(' '))
+    setDropBusy(false)
+  }
+
   return (
     <div className="view">
       <div className="head-row">
@@ -351,6 +396,13 @@ export function MirrorTab({ adb }: Props) {
       </div>
 
       {error && <p className="error">{error}</p>}
+      {dropBusy && <p className="notice">{dropMessage || 'Working…'}</p>}
+      {!dropBusy && dropMessage && <p className="notice">{dropMessage}</p>}
+      {dropError && <p className="error">{dropError}</p>}
+      <p className="small muted">
+        Drop .apk files here to install them, or photos, .zip, .mp4 and
+        documents to send them to /sdcard/Download.
+      </p>
 
       <div className="metrics">
         <div className="metric">
@@ -376,7 +428,20 @@ export function MirrorTab({ adb }: Props) {
         </div>
       </div>
 
-      <div className="stage">
+      <div
+        className={`stage ${dropOver ? 'stage--over' : ''}`}
+        style={dropOver ? { borderColor: 'var(--accent, #2d6cdf)' } : undefined}
+        onDragOver={(event) => {
+          event.preventDefault()
+          setDropOver(true)
+        }}
+        onDragLeave={() => setDropOver(false)}
+        onDrop={(event) => {
+          event.preventDefault()
+          setDropOver(false)
+          void handleDrop([...event.dataTransfer.files])
+        }}
+      >
         <canvas
           ref={canvasRef}
           width={360}

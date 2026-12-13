@@ -642,14 +642,15 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 5px 9px;
   border-radius: 999px;
   border: 2.5px solid var(--ink);
   background: var(--surface);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-soft);
   max-width: 320px;
+  box-shadow: 2px 2px 0 var(--ink);
 }
 
 .status-pill b {

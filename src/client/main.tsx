@@ -1,7 +1,6 @@
 import type { Adb } from '@yume-chan/adb'
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ApkTab } from './components/ApkTab'
 import { ConnectionCheck } from './components/ConnectionCheck'
 import { DebloatTab } from './components/Debloat'
 import { DeviceInfoTab } from './components/DeviceInfo'
@@ -17,7 +16,7 @@ import type { AppEntry } from './lib/packages'
 import { listPackages } from './lib/packages'
 import './style.css'
 
-type Tab = 'connect' | 'device' | 'debloat' | 'apk' | 'files' | 'mirror' | 'power' | 'drivers'
+type Tab = 'connect' | 'device' | 'debloat' | 'files' | 'mirror' | 'power' | 'drivers'
 
 type TabDef = {
   id: Tab
@@ -30,7 +29,6 @@ const tabs: TabDef[] = [
   { id: 'connect', label: 'Connect', icon: 'M12 3v10m0 0 4-4m-4 4-4-4M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2', needsDevice: false },
   { id: 'device', label: 'Device info', icon: 'M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm4 14h2', needsDevice: true },
   { id: 'debloat', label: 'Debloat', icon: 'M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12', needsDevice: true },
-  { id: 'apk', label: 'APK install', icon: 'M12 4v11m0 0 4-4m-4 4-4-4M4 19h16', needsDevice: true },
   { id: 'files', label: 'Files', icon: 'M4 7h6l2 2h8v10H4z', needsDevice: true },
   { id: 'mirror', label: 'Mirror', icon: 'M3 5h18v11H3zM9 20h6m-3-4v4', needsDevice: true },
   { id: 'power', label: 'Power', icon: 'M13 2L3 14h9l-1 8 10-12h-9l1-8Z', needsDevice: true },
@@ -41,7 +39,6 @@ const title: Record<Tab, string> = {
   connect: 'Connect',
   device: 'Device info',
   debloat: 'Debloat',
-  apk: 'APK install',
   files: 'Files',
   mirror: 'Mirror',
   power: 'Power toolbox',
@@ -148,8 +145,8 @@ function ConnectPanel({
             <button className="btn" onClick={() => onGo('debloat')}>
               Open debloat list
             </button>
-            <button className="btn" onClick={() => onGo('apk')}>
-              Install an APK
+            <button className="btn" onClick={() => onGo('files')}>
+              Install an APK or send files
             </button>
             <button className="btn" onClick={() => onGo('mirror')}>
               Start mirror
@@ -473,7 +470,6 @@ function App() {
               }}
             />
           )}
-          {tab === 'apk' && device && <ApkTab adb={device.adb} />}
           {tab === 'files' && device && <FilesTab adb={device.adb} />}
           {tab === 'mirror' && device && <MirrorTab adb={device.adb} />}
           {tab === 'power' && device && <PowerTab adb={device.adb} />}
