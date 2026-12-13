@@ -348,12 +348,9 @@ function App() {
   async function disconnect() {
     const current = device
     if (!current) return
-    setDevices((previous) => previous.filter((item) => item.serial !== current.serial))
-    setActiveSerial((previous) =>
-      previous === current.serial
-        ? devices.find((item) => item.serial !== current.serial)?.serial ?? null
-        : previous,
-    )
+    const remaining = devices.filter((item) => item.serial !== current.serial)
+    setDevices(remaining)
+    setActiveSerial(remaining[0]?.serial ?? null)
     setInfo(null)
     setApps([])
     setTab('connect')

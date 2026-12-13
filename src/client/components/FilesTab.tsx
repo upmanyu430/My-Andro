@@ -197,12 +197,19 @@ export function FilesTab({ adb }: Props) {
     setError('')
     setMessage('')
     const archive = `/sdcard/Download/${pkg}-data.tar.gz`
+    const roots = ['/sdcard/Android/data', '/data/data']
     try {
-      try {
-        await shell(adb, `tar -czf "${archive}" -C /sdcard/Android/data "${pkg}"`)
-      } catch {
-        await shell(adb, `tar -czf "${archive}" -C /data/data "${pkg}"`)
+      let created = false
+      for (const root of roots) {
+        try {
+          await shell(adb, `tar -czf "${archive}" -C "${root}" "${pkg}"`)
+          created = true
+          break
+        } catch {
+          // Try the next possible data root.
+        }
       }
+      if (!created) throw new Error('The app data folder is not reachable.')
       const blob = await pullFile(adb, archive)
       saveBlob(blob, `${pkg}-data.tar.gz`)
       await shell(adb, `rm -f "${archive}"`).catch(() => '')
@@ -222,8 +229,9 @@ export function FilesTab({ adb }: Props) {
     const archive = `/sdcard/Download/restore-data.tar.gz`
     try {
       await pushFile(adb, file, archive, () => {})
-      await shell(adb, `tar -xzf "${archive}" -C /sdcard/Android/data`).catch(() => '')
-      await shell(adb, `tar -xzf "${archive}" -C /data/data`).catch(() => '')
+      for (const root of ['/sdcard/Android/data', '/data/data']) {
+        await shell(adb, `tar -xzf "${archive}" -C "${root}"`).catch(() => '')
+      }
       await shell(adb, `rm -f "${archive}"`).catch(() => '')
       setMessage(`Restored data from ${file.name}.`)
     } catch (e) {
