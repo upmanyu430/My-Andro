@@ -215,7 +215,8 @@ function ConnectPanel({
             {connecting ? 'Waiting for the phone…' : 'Connect phone'}
           </button>
           <p className="small muted">
-            One phone at a time. Unplug the cable to end the session.
+            Connect one or more phones and switch between them from the sidebar.
+            Unplug the cable or press Disconnect to end a session.
           </p>
         </section>
 
@@ -311,25 +312,54 @@ function App() {
   }
 
   useEffect(() => {
-    if (device) {
-      void loadInfo(device.adb)
-      void loadApps(device.adb)
-    } else {
+    if (!device) {
       setInfo(null)
       setApps([])
+      setInfoLoading(false)
+      setAppsLoading(false)
+      return
     }
-  }, [device?.serial])
+    let cancelled = false
+    const adb = device.adb
+    setInfoLoading(true)
+    setAppsLoading(true)
+    readDeviceInfo(adb)
+      .then((next) => {
+        if (!cancelled) setInfo(next)
+      })
+      .catch(() => {
+        if (!cancelled) setInfo(null)
+      })
+      .finally(() => {
+        if (!cancelled) setInfoLoading(false)
+      })
+    listPackages(adb)
+      .then((next) => {
+        if (!cancelled) setApps(next)
+      })
+      .catch(() => {
+        if (!cancelled) setApps([])
+      })
+      .finally(() => {
+        if (!cancelled) setAppsLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [device?.serial, device?.adb])
 
   async function connect() {
     setConnecting(true)
     setConnectError('')
     try {
       const connected = await connectDevice()
-      setDevices((previous) =>
-        previous.some((item) => item.serial === connected.serial)
-          ? previous
-          : [...previous, connected],
-      )
+      setDevices((previous) => {
+        const index = previous.findIndex((item) => item.serial === connected.serial)
+        if (index === -1) return [...previous, connected]
+        const next = [...previous]
+        next[index] = connected
+        return next
+      })
       setActiveSerial(connected.serial)
       setTab('device')
     } catch (error) {
@@ -488,6 +518,7 @@ function App() {
           {tab === 'drivers' && <DriversTab webUsb={webUsb} embedded={embedded} />}
           {tab === 'device' && device && (
             <DeviceInfoTab
+              key={device.serial}
               adb={device.adb}
               info={info}
               loading={infoLoading}
@@ -498,6 +529,7 @@ function App() {
           )}
           {tab === 'debloat' && device && (
             <DebloatTab
+              key={device.serial}
               adb={device.adb}
               serial={device.serial}
               apps={apps}

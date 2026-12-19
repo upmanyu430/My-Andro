@@ -37,6 +37,7 @@ const CORE = new Set([
   'com.google.android.captivemedia',
   'com.android.captiveportallogin',
   'com.android.emergency',
+  'com.google.android.apps.nexuslauncher',
 ])
 
 const CORE_PREFIXES = [
@@ -66,7 +67,6 @@ const BLOAT_PATTERNS = [
   /^com\.snapchat\./,
   /^com\.google\.android\.apps\.(youtube|music|videos|photos|tachyon|duo|messaging|docs|drive|keep|calendar|maps|news|podcasts|books|wellbeing)/,
   /^com\.google\.android\.(youtube|music|videos|talk|feedback|apps\.tachyon)/,
-  /^com\.google\.android\.apps\.nexuslauncher$/, // handled as core below
   /^com\.samsung\.android\.bixby/,
   /^com\.samsung\.android\.app\.(facebook|bixby)/,
   /^com\.miui\.(market|video|music|mipicks|newhome|daemon)/,

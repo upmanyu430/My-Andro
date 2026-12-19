@@ -1,8 +1,9 @@
 # My Andro
 
-Android tools in one browser tab: specifications, bloatware removal, APK
-install and a screen mirror. The page speaks ADB over WebUSB, so there is no
-local program, no `adb` binary and usually no driver.
+Android tools in one browser tab: device specifications, bloatware removal,
+APK install, file transfer, logcat, screen mirroring, live power telemetry and
+driver help. The page speaks ADB over WebUSB, so there is no local program, no
+`adb` binary and usually no driver.
 
 ## Start and check
 
@@ -18,24 +19,31 @@ bun run build
 
 Open the page in Chrome or Edge on a computer, in its own tab. A frame blocks
 the USB permission prompt. Turn on USB debugging on the phone, plug in the
-cable, then press "Connect phone".
+cable, then press "Connect phone". You can connect multiple phones and switch
+between them from the sidebar.
 
 ## How it works
 
-- `src/client/lib/adb.ts` — WebUSB device picker and ADB session
-  ([Tango / ya-webadb](https://github.com/yume-chan/ya-webadb), MIT license).
+- `src/client/lib/adb.ts` — WebUSB device picker, ADB session
+  ([Tango / ya-webadb](https://github.com/yume-chan/ya-webadb), MIT license),
+  shell quoting and exit-status helpers.
 - `src/client/lib/device.ts` — reads `getprop`, battery, storage, screen and
   refresh data, and writes the refresh rate.
 - `src/client/lib/packages.ts` — reads the package list, marks protected
-  packages, removes with `pm uninstall --user 0`, restores with
-  `cmd package install-existing`. The undo log stays in this browser.
-- `src/client/lib/apk.ts` — pushes an APK with the ADB sync protocol, installs
-  with `pm install -r -t`, then deletes the copy.
+  packages, removes with `pm uninstall --user 0`, disables with
+  `pm disable-user --user 0`, and restores with `cmd package install-existing`.
+  The undo log stays in this browser.
+- `src/client/lib/files.ts` & `src/client/lib/apk.ts` — browses directories,
+  pushes/pulls files over the ADB sync protocol, and installs APKs with
+  `pm install -r -t` before deleting the temporary copy.
+- `src/client/lib/power.ts` — reads live battery and SoC telemetry from
+  `dumpsys battery`, `getprop`, and sysfs.
 - `src/client/lib/mirror.ts` — pushes the scrcpy server
   (`public/scrcpy-server-v3.3.3`, Apache-2.0) and draws its H.264 stream with
   WebCodecs and WebGL.
-- `src/worker/app.ts` — health route and static files only. No data is stored
-  on a server.
+- `src/worker/app.ts` — health route (`/api/health`), latest driver check
+  (`/api/drivers/latest`), and static files only. No user data is stored on a
+  server.
 
 ## Limits
 

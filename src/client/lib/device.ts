@@ -24,7 +24,7 @@ export type DeviceInfo = {
   uptime: string
 }
 
-function parseProps(text: string): Record<string, string> {
+export function parseProps(text: string): Record<string, string> {
   const props: Record<string, string> = {}
   for (const line of text.split('\n')) {
     const match = line.match(/^\[([^\]]+)\]: \[(.*)\]$/)
@@ -33,7 +33,7 @@ function parseProps(text: string): Record<string, string> {
   return props
 }
 
-function batteryStatusName(code: string): string {
+export function batteryStatusName(code: string): string {
   switch (code.trim()) {
     case '1':
       return 'Unknown'

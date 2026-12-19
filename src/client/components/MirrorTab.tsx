@@ -1,7 +1,7 @@
 import type { Adb } from '@yume-chan/adb'
 import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
-import { shell } from '../lib/adb'
+import { quoteShellArg, shell, shellWithStatus } from '../lib/adb'
 import { installApk } from '../lib/apk'
 import type { ScreenSize } from '../lib/controls'
 import {
@@ -71,18 +71,11 @@ export function MirrorTab({ adb }: Props) {
     return () => {
       void sessionRef.current?.stop()
       sessionRef.current = null
+      setRunning(false)
+      if (canvasRef.current) delete canvasRef.current.dataset.live
       recorderRef.current?.stop()
       recorderRef.current = null
       if (timerRef.current) window.clearInterval(timerRef.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    return () => {
-      void sessionRef.current?.stop()
-      sessionRef.current = null
-      setRunning(false)
-      if (canvasRef.current) delete canvasRef.current.dataset.live
     }
   }, [adb])
 
@@ -105,13 +98,13 @@ export function MirrorTab({ adb }: Props) {
     setControlError('')
     const path = `/sdcard/Download/my-andro-${Date.now()}.png`
     try {
-      const output = await shell(adb, `screencap -p ${path}`)
+      const output = await shell(adb, `screencap -p ${quoteShellArg(path)}`)
       const blob = await pullFile(adb, path)
       if (!blob.size) {
         throw new Error(output.trim() || 'The phone returned an empty picture.')
       }
       saveBlob(blob, path.split('/').pop() ?? 'screenshot.png')
-      await shell(adb, `rm -f ${path}`).catch(() => '')
+      await shell(adb, `rm -f ${quoteShellArg(path)}`).catch(() => '')
     } catch (e) {
       setControlError(
         e instanceof Error ? e.message : 'The screenshot did not work.',
@@ -221,9 +214,11 @@ export function MirrorTab({ adb }: Props) {
    * the finger is drawn with one tap or swipe at the end.
    */
   async function runGesture(gesture: Gesture) {
-    try {
-      await touch(adb, 'DOWN', gesture.from)
-    } catch {
+    const down = await shellWithStatus(
+      adb,
+      `input motionevent DOWN ${Math.round(gesture.from.x)} ${Math.round(gesture.from.y)}`,
+    ).catch(() => ({ ok: false, code: -1, output: '' }))
+    if (!down.ok) {
       while (gesture.active) await pause(16)
       if (gesture.moved) {
         await swipe(
@@ -357,7 +352,7 @@ export function MirrorTab({ adb }: Props) {
           await pushFile(adb, file, remote, () => {})
           await shell(
             adb,
-            `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://${remote}`,
+            `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d ${quoteShellArg(`file://${remote}`)}`,
           ).catch(() => '')
           pushed.push(file.name)
         }

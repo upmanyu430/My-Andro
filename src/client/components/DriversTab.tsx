@@ -294,19 +294,20 @@ export function DriversTab({ webUsb, embedded }: Props) {
         <ol className="steps">
           <li>
             <span>
-              Download the script below and keep it on your desktop.
+              Press <strong>Copy command</strong> below to copy the PowerShell
+              command.
             </span>
           </li>
           <li>
             <span>
-              Right-click the file → <strong>Run with PowerShell</strong>. Say yes
-              to the administrator question.
+              Open PowerShell as <strong>Administrator</strong>, paste the
+              command, and press Enter.
             </span>
           </li>
           <li>
             <span>
-              Wait for “Restore point created”. System Protection opens, so you can
-              see the new point.
+              Wait for the command to finish without errors. Windows saves the
+              restore point in System Protection.
             </span>
           </li>
         </ol>
@@ -319,8 +320,8 @@ export function DriversTab({ webUsb, embedded }: Props) {
 
         <p className="small muted">
           Windows keeps at most one restore point per 24 hours. If System
-          Protection is off, turn it on in the window that the script opens, then
-          run the script again.
+          Protection is off, enable it in Windows System Properties before
+          running the command.
         </p>
       </section>
 
@@ -364,8 +365,8 @@ export function DriversTab({ webUsb, embedded }: Props) {
           </li>
         </ol>
         <p className="small muted">
-          Links open the makers' pages. This app downloads only the restore
-          script, and only when you press that button.
+          Links open the makers' pages. This page does not download or install
+          drivers automatically.
         </p>
       </section>
 

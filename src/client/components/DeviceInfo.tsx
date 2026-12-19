@@ -106,8 +106,8 @@ export function DeviceInfoTab({
         <div className="metric">
           <span className="k">Peak refresh</span>
           <span className="v">
-            {info.peakRefresh || '—'}
-            <small>Hz</small>
+            {info.peakRefresh && info.peakRefresh !== 'null' ? info.peakRefresh : '—'}
+            <small>{info.peakRefresh && info.peakRefresh !== 'null' ? 'Hz' : ''}</small>
           </span>
         </div>
       </div>

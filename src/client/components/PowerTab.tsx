@@ -223,7 +223,7 @@ export function PowerTab({ adb }: Props) {
               <span className="pkg-sub">
                 {soc?.cpuFreqKhz === null || soc?.cpuFreqKhz === undefined
                   ? '—'
-                  : `${(soc.cpuFreqKhz / 1000).toFixed(2)} GHz`}
+                  : `${(soc.cpuFreqKhz / 1_000_000).toFixed(2)} GHz`}
               </span>
             </div>
           </div>
@@ -233,7 +233,7 @@ export function PowerTab({ adb }: Props) {
               <span className="pkg-sub">
                 {soc?.maxCpuFreqKhz === null || soc?.maxCpuFreqKhz === undefined
                   ? '—'
-                  : `${(soc.maxCpuFreqKhz / 1000).toFixed(2)} GHz`}
+                  : `${(soc.maxCpuFreqKhz / 1_000_000).toFixed(2)} GHz`}
               </span>
             </div>
           </div>

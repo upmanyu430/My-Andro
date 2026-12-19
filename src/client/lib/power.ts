@@ -1,5 +1,6 @@
 import type { Adb } from '@yume-chan/adb'
 import { shell } from './adb'
+import { batteryStatusName, parseProps } from './device'
 
 export type BatteryTelemetry = {
   level: number | null
@@ -25,23 +26,6 @@ export type PowerTelemetry = {
   battery: BatteryTelemetry
   soc: SocTelemetry
   checkedAt: string
-}
-
-function batteryStatusName(code: string): string {
-  switch (code.trim()) {
-    case '1':
-      return 'Unknown'
-    case '2':
-      return 'Charging'
-    case '3':
-      return 'Discharging'
-    case '4':
-      return 'Not charging'
-    case '5':
-      return 'Full'
-    default:
-      return code.trim() || 'Unknown'
-  }
 }
 
 function batteryHealthName(code: string): string {
@@ -71,7 +55,13 @@ function numberOrNull(value: string | undefined): number | null {
   return Number.isFinite(number) ? number : null
 }
 
-function parseBattery(text: string): BatteryTelemetry {
+/** Normalize battery current to mA (some devices report µA). */
+export function normalizeCurrentMa(raw: number | null): number | null {
+  if (raw === null) return null
+  return Math.abs(raw) > 15_000 ? Math.round(raw / 1000) : raw
+}
+
+export function parseBattery(text: string): BatteryTelemetry {
   const fields: Record<string, string> = {}
   for (const line of text.split('\n')) {
     const match = line.match(/^\s*([A-Za-z][A-Za-z _-]*?):\s*(.+)$/)
@@ -81,7 +71,7 @@ function parseBattery(text: string): BatteryTelemetry {
   const level = numberOrNull(fields.level)
   const temp = numberOrNull(fields.temperature)
   const voltage = numberOrNull(fields.voltage)
-  const current = numberOrNull(fields['current now'])
+  const current = normalizeCurrentMa(numberOrNull(fields['current now']))
   const charge = numberOrNull(fields['charge counter'])
   const ac = fields['ac powered'] === 'true'
   const usb = fields['usb powered'] === 'true'
@@ -101,15 +91,6 @@ function parseBattery(text: string): BatteryTelemetry {
     chargeMah: charge === null ? null : Math.round(charge / 1000),
     plugged,
   }
-}
-
-function parseProps(text: string): Record<string, string> {
-  const props: Record<string, string> = {}
-  for (const line of text.split('\n')) {
-    const match = line.match(/^\[([^\]]+)\]: \[(.*)\]$/)
-    if (match) props[match[1]] = match[2]
-  }
-  return props
 }
 
 function firstNumber(text: string): number | null {

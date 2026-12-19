@@ -1,5 +1,5 @@
 import type { Adb } from '@yume-chan/adb'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { shell } from '../lib/adb'
 
 type Props = {
@@ -7,14 +7,14 @@ type Props = {
 }
 
 export function LogcatTab({ adb }: Props) {
-  const [lines, setLines] = useState('')
+  const [rawLines, setRawLines] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [filter, setFilter] = useState('')
   const [live, setLive] = useState(false)
 
   useEffect(() => {
-    setLines('')
+    setRawLines('')
     setError('')
   }, [adb])
 
@@ -22,11 +22,8 @@ export function LogcatTab({ adb }: Props) {
     setLoading(true)
     setError('')
     try {
-      const command = filter.trim()
-        ? `logcat -d -t 300 | grep -i ${JSON.stringify(filter.trim())}`
-        : 'logcat -d -t 300'
-      const output = await shell(adb, command)
-      setLines(output.trim() || 'No log lines.')
+      const output = await shell(adb, 'logcat -d -t 300')
+      setRawLines(output.trim())
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The phone did not answer.')
     } finally {
@@ -41,7 +38,17 @@ export function LogcatTab({ adb }: Props) {
       void read()
     }, 3000)
     return () => window.clearInterval(timer)
-  }, [adb, live, filter])
+  }, [adb, live])
+
+  const displayed = useMemo(() => {
+    if (!rawLines) return ''
+    const needle = filter.trim().toLowerCase()
+    if (!needle) return rawLines
+    const matches = rawLines
+      .split('\n')
+      .filter((line) => line.toLowerCase().includes(needle))
+    return matches.length ? matches.join('\n') : 'No matching log lines.'
+  }, [rawLines, filter])
 
   return (
     <div className="view">
@@ -73,7 +80,7 @@ export function LogcatTab({ adb }: Props) {
           className="btn btn--sm"
           onClick={() => {
             void shell(adb, 'logcat -c').catch(() => '')
-            setLines('')
+            setRawLines('')
           }}
         >
           Clear
@@ -82,7 +89,7 @@ export function LogcatTab({ adb }: Props) {
 
       <section className="card">
         <pre className="pkg-sub" style={{ whiteSpace: 'pre-wrap', maxHeight: '60vh', overflow: 'auto' }}>
-          {lines || 'Press Refresh to read the log.'}
+          {displayed || 'Press Refresh to read the log.'}
         </pre>
       </section>
     </div>

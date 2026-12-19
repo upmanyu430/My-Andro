@@ -48,6 +48,31 @@ export function shell(adb: Adb, command: string): Promise<string> {
   return adb.subprocess.noneProtocol.spawnWaitText(command)
 }
 
+/** Quote one argument safely for POSIX/Android sh using single quotes. */
+export function quoteShellArg(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+/**
+ * Run a shell command and return both its output and exit code.
+ * Android's noneProtocol returns combined output without throwing on non-zero exit.
+ */
+export async function shellWithStatus(
+  adb: Adb,
+  command: string,
+): Promise<{ ok: boolean; code: number; output: string }> {
+  const marker = `__MY_ANDRO_EXIT_${Date.now()}_${Math.random().toString(36).slice(2, 8)}__:`
+  const raw = await shell(adb, `${command}; echo "${marker}$?"`)
+  const index = raw.lastIndexOf(marker)
+  if (index === -1) {
+    return { ok: false, code: -1, output: raw.trim() }
+  }
+  const output = raw.slice(0, index).trim()
+  const code = Number.parseInt(raw.slice(index + marker.length).trim(), 10)
+  const exitCode = Number.isFinite(code) ? code : -1
+  return { ok: exitCode === 0, code: exitCode, output }
+}
+
 /** Same as shell, but refuses package names with shell characters. */
 export function assertPackageName(name: string): string {
   if (!/^[A-Za-z0-9_][A-Za-z0-9_.]*$/.test(name)) {

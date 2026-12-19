@@ -11,13 +11,14 @@ import {
   pushFile,
   remotePathFor,
 } from '../lib/files'
-import { assertPackageName, shell } from '../lib/adb'
+import { assertPackageName, quoteShellArg, shell, shellWithStatus } from '../lib/adb'
 
 type Props = {
   adb: Adb
 }
 
 type Job = {
+  id: string
   name: string
   size: number
   ratio: number
@@ -61,9 +62,11 @@ export function FilesTab({ adb }: Props) {
     setDataPackage('')
   }, [adb])
 
-  function update(name: string, patch: Partial<Job>) {
+  const jobIdRef = useRef(0)
+
+  function update(id: string, patch: Partial<Job>) {
     setJobs((previous) =>
-      previous.map((job) => (job.name === name ? { ...job, ...patch } : job)),
+      previous.map((job) => (job.id === id ? { ...job, ...patch } : job)),
     )
   }
 
@@ -72,36 +75,38 @@ export function FilesTab({ adb }: Props) {
     setError('')
     setMessage('')
     for (const file of files) {
+      jobIdRef.current += 1
+      const id = `${jobIdRef.current}-${file.name}`
       setJobs((previous) => [
-        { name: file.name, size: file.size, ratio: 0, state: 'push', output: '' },
+        { id, name: file.name, size: file.size, ratio: 0, state: 'push', output: '' },
         ...previous,
       ])
       try {
         if (file.name.toLowerCase().endsWith('.apk')) {
-          update(file.name, { state: 'install', ratio: 0 })
+          update(id, { state: 'install', ratio: 0 })
           const result: InstallResult = await installApk(adb, file, (ratio) =>
-            update(file.name, { ratio }),
+            update(id, { ratio }),
           )
-          update(file.name, {
+          update(id, {
             state: result.ok ? 'done' : 'fail',
             ratio: 1,
             output: result.output,
           })
         } else {
           const remote = remotePathFor(DOWNLOAD_FOLDER, file.name)
-          await pushFile(adb, file, remote, (ratio) => update(file.name, { ratio }))
+          await pushFile(adb, file, remote, (ratio) => update(id, { ratio }))
           await shell(
             adb,
-            `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://${remote}`,
+            `am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d ${quoteShellArg(`file://${remote}`)}`,
           ).catch(() => '')
-          update(file.name, {
+          update(id, {
             state: 'done',
             ratio: 1,
             output: `Saved to ${remote}`,
           })
         }
       } catch (e) {
-        update(file.name, {
+        update(id, {
           state: 'fail',
           output: e instanceof Error ? e.message : 'The transfer failed.',
         })
@@ -146,14 +151,19 @@ export function FilesTab({ adb }: Props) {
   }
 
   async function removeEntry(entry: RemoteEntry) {
+    const label = entry.directory ? `folder "${entry.name}" and its contents` : `"${entry.name}"`
+    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return
     setBusy(entry.name)
     setError('')
     try {
       const target = joinPath(path, entry.name)
-      await shell(
+      const result = await shellWithStatus(
         adb,
-        entry.directory ? `rm -rf "${target}"` : `rm -f "${target}"`,
+        entry.directory ? `rm -rf ${quoteShellArg(target)}` : `rm -f ${quoteShellArg(target)}`,
       )
+      if (!result.ok) {
+        throw new Error(result.output || `${entry.name}: the delete failed.`)
+      }
       setMessage(`Deleted ${entry.name}.`)
       await readFolder(path)
     } catch (e) {
@@ -167,13 +177,24 @@ export function FilesTab({ adb }: Props) {
 
   async function renameEntry(entry: RemoteEntry) {
     const next = window.prompt('New name', entry.name)
-    if (!next || next.trim() === entry.name) return
+    const trimmed = next?.trim() ?? ''
+    if (!trimmed || trimmed === entry.name) return
+    if (trimmed === '.' || trimmed === '..' || trimmed.includes('/')) {
+      setError('Enter a file or folder name without slashes.')
+      return
+    }
     setBusy(entry.name)
     setError('')
     try {
       const target = joinPath(path, entry.name)
-      const destination = joinPath(path, next.trim())
-      await shell(adb, `mv "${target}" "${destination}"`)
+      const destination = joinPath(path, trimmed)
+      const result = await shellWithStatus(
+        adb,
+        `mv ${quoteShellArg(target)} ${quoteShellArg(destination)}`,
+      )
+      if (!result.ok) {
+        throw new Error(result.output || `${entry.name}: the rename failed.`)
+      }
       setMessage(`Renamed ${entry.name}.`)
       await readFolder(path)
     } catch (e) {
@@ -200,19 +221,28 @@ export function FilesTab({ adb }: Props) {
     const roots = ['/sdcard/Android/data', '/data/data']
     try {
       let created = false
+      let lastError = ''
       for (const root of roots) {
-        try {
-          await shell(adb, `tar -czf "${archive}" -C "${root}" "${pkg}"`)
+        const result = await shellWithStatus(
+          adb,
+          `tar -czf ${quoteShellArg(archive)} -C ${quoteShellArg(root)} ${quoteShellArg(pkg)}`,
+        )
+        if (result.ok) {
           created = true
           break
-        } catch {
-          // Try the next possible data root.
         }
+        lastError = result.output
       }
-      if (!created) throw new Error('The app data folder is not reachable.')
+      if (!created) {
+        await shell(adb, `rm -f ${quoteShellArg(archive)}`).catch(() => '')
+        throw new Error(lastError || 'The app data folder is not reachable.')
+      }
       const blob = await pullFile(adb, archive)
+      if (!blob.size) {
+        throw new Error('The phone returned an empty backup archive.')
+      }
       saveBlob(blob, `${pkg}-data.tar.gz`)
-      await shell(adb, `rm -f "${archive}"`).catch(() => '')
+      await shell(adb, `rm -f ${quoteShellArg(archive)}`).catch(() => '')
       setMessage(`Backed up data for ${pkg}.`)
     } catch (e) {
       setError(
@@ -229,10 +259,23 @@ export function FilesTab({ adb }: Props) {
     const archive = `/sdcard/Download/restore-data.tar.gz`
     try {
       await pushFile(adb, file, archive, () => {})
+      let restored = false
+      let lastError = ''
       for (const root of ['/sdcard/Android/data', '/data/data']) {
-        await shell(adb, `tar -xzf "${archive}" -C "${root}"`).catch(() => '')
+        const result = await shellWithStatus(
+          adb,
+          `tar -xzf ${quoteShellArg(archive)} -C ${quoteShellArg(root)}`,
+        )
+        if (result.ok) {
+          restored = true
+          break
+        }
+        lastError = result.output
       }
-      await shell(adb, `rm -f "${archive}"`).catch(() => '')
+      await shell(adb, `rm -f ${quoteShellArg(archive)}`).catch(() => '')
+      if (!restored) {
+        throw new Error(lastError || 'The restore failed. The app data folder may need root.')
+      }
       setMessage(`Restored data from ${file.name}.`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The restore failed.')
@@ -242,9 +285,19 @@ export function FilesTab({ adb }: Props) {
   async function createFolder() {
     const name = newFolder.trim()
     if (!name) return
+    if (name === '.' || name === '..' || name.includes('/')) {
+      setError('Enter a folder name without slashes.')
+      return
+    }
     setError('')
     try {
-      await shell(adb, `mkdir -p "${joinPath(path, name)}"`)
+      const result = await shellWithStatus(
+        adb,
+        `mkdir -p ${quoteShellArg(joinPath(path, name))}`,
+      )
+      if (!result.ok) {
+        throw new Error(result.output || `${name}: the folder was not created.`)
+      }
       setNewFolder('')
       setMessage(`Created folder ${name}.`)
       await readFolder(path)
@@ -332,8 +385,8 @@ export function FilesTab({ adb }: Props) {
             </span>
           </div>
           <div className="list">
-            {jobs.map((job, index) => (
-              <div className="list-row" key={`${job.name}-${index}`}>
+            {jobs.map((job) => (
+              <div className="list-row" key={job.id}>
                 <div className="row-main">
                   <span className="pkg">{job.name}</span>
                   <span className="pkg-sub">
